@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WP - Kanban Planner</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class', // تفعيل الوضع الليلي عبر الكلاس
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#5eead4',
+                        primaryDark: '#0f766e',
+                        bgLight: '#f3f4f6',
+                        bgDark: '#0f172a',
+                        surfaceLight: '#ffffff',
+                        surfaceDark: '#1e293b',
+                    },
+                    fontFamily: {
+                        sans: ['Tajawal', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Tajawal', sans-serif; }
+        /* تحسين شكل السكرول بار */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .dark ::-webkit-scrollbar-thumb { background: #334155; }
+        
+        /* تأثير السحب */
+        .dragging { opacity: 0.5; transform: scale(0.95); }
+        .column-drop-zone { min-height: 200px; transition: background 0.2s; }
+        .drag-over { background-color: rgba(94, 234, 212, 0.1); border: 2px dashed #5eead4; }
+        
+        .active-day { background-color: #0f766e; color: white; }
+    </style>
+</head>
+<body class="bg-bgLight dark:bg-bgDark text-slate-800 dark:text-slate-200 min-h-screen transition-colors duration-300">
+
+    <div class="container mx-auto px-4 py-8 max-w-5xl">
+        
+        <header class="flex justify-between items-center mb-8">
+            <div>
+                <h1 class="text-4xl font-bold text-primaryDark dark:text-primary tracking-wider">WP</h1>
+                <p class="text-sm text-slate-500 dark:text-slate-400">لوحة تخطيط تفاعلية</p>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <span id="currentDateDisplay" class="hidden md:block text-sm font-medium opacity-70"></span>
+                <button onclick="toggleTheme()" class="p-2 rounded-full bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 transition">
+                    <span id="themeIcon">🌙</span>
+                </button>
+            </div>
+        </header>
+
+        <div class="mb-8 overflow-x-auto pb-2">
+            <div class="flex md:justify-center gap-2 min-w-max" id="daysContainer">
+                </div>
+        </div>
+
+        <h2 id="selectedDayTitle" class="text-2xl font-bold mb-6 text-center text-slate-700 dark:text-slate-100"></h2>
+
+        <div class="max-w-xl mx-auto flex gap-2 mb-10 relative">
+            <input type="text" id="taskInput" placeholder="أضف مهمة جديدة واسحبها..." 
+                class="flex-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-5 py-3 focus:outline-none focus:ring-2 focus:ring-primary shadow-sm transition-colors text-slate-800 dark:text-white">
+            <button onclick="addTask()" 
+                class="bg-primaryDark hover:bg-teal-800 text-white rounded-xl px-6 py-2 transition shadow-lg font-bold">
+                إضافة
+            </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            
+            <div class="bg-surfaceLight dark:bg-surfaceDark rounded-2xl p-4 shadow-md border-t-4 border-red-400">
+                <h3 class="font-bold text-lg mb-4 flex items-center justify-between">
+                    <span>🛑 هيتم القيام بها</span>
+                    <span class="bg-red-100 text-red-600 text-xs px-2 py-1 rounded-full dark:bg-red-900 dark:text-red-200" id="count-todo">0</span>
+                </h3>
+                <div id="col-todo" class="column-drop-zone space-y-3 h-full rounded-xl" 
+                     ondragover="allowDrop(event)" ondragleave="leaveDrop(event)" ondrop="drop(event, 'todo')">
+                    </div>
+            </div>
+
+            <div class="bg-surfaceLight dark:bg-surfaceDark rounded-2xl p-4 shadow-md border-t-4 border-yellow-400">
+                <h3 class="font-bold text-lg mb-4 flex items-center justify-between">
+                    <span>🚧 يتم العمل عليها</span>
+                    <span class="bg-yellow-100 text-yellow-600 text-xs px-2 py-1 rounded-full dark:bg-yellow-900 dark:text-yellow-200" id="count-doing">0</span>
+                </h3>
+                <div id="col-doing" class="column-drop-zone space-y-3 h-full rounded-xl"
+                     ondragover="allowDrop(event)" ondragleave="leaveDrop(event)" ondrop="drop(event, 'doing')">
+                </div>
+            </div>
+
+            <div class="bg-surfaceLight dark:bg-surfaceDark rounded-2xl p-4 shadow-md border-t-4 border-green-400">
+                <h3 class="font-bold text-lg mb-4 flex items-center justify-between">
+                    <span>✅ تم الانتهاء</span>
+                    <span class="bg-green-100 text-green-600 text-xs px-2 py-1 rounded-full dark:bg-green-900 dark:text-green-200" id="count-done">0</span>
+                </h3>
+                <div id="col-done" class="column-drop-zone space-y-3 h-full rounded-xl"
+                     ondragover="allowDrop(event)" ondragleave="leaveDrop(event)" ondrop="drop(event, 'done')">
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- Data & State ---
+        const days = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+        let selectedDay = days[new Date().getDay() === 6 ? 0 : new Date().getDay() + 1];
+        let allTasks = JSON.parse(localStorage.getItem('wp_kanban_tasks')) || {};
+
+        // --- Init ---
+        function init() {
+            renderDays();
+            selectDay(selectedDay);
+            updateDate();
+            loadTheme();
+        }
+
+        // --- Theme Logic (Light/Dark) ---
+        function loadTheme() {
+            if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+                document.getElementById('themeIcon').innerText = '☀️';
+            } else {
+                document.documentElement.classList.remove('dark');
+                document.getElementById('themeIcon').innerText = '🌙';
+            }
+        }
+
+        function toggleTheme() {
+            const html = document.documentElement;
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                localStorage.theme = 'light';
+                document.getElementById('themeIcon').innerText = '🌙';
+            } else {
+                html.classList.add('dark');
+                localStorage.theme = 'dark';
+                document.getElementById('themeIcon').innerText = '☀️';
+            }
+        }
+
+        // --- Date & Navigation ---
+        function updateDate() {
+            const options = { year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('currentDateDisplay').innerText = new Date().toLocaleDateString('ar-EG', options);
+        }
+
+        function renderDays() {
+            const container = document.getElementById('daysContainer');
+            container.innerHTML = '';
+            days.forEach(day => {
+                const btn = document.createElement('button');
+                btn.innerText = day;
+                btn.className = `px-5 py-2 rounded-xl text-sm font-bold transition-all duration-300 shadow-sm ${day === selectedDay ? 'active-day transform scale-105' : 'bg-white dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-600'}`;
+                btn.onclick = () => selectDay(day);
+                container.appendChild(btn);
+            });
+        }
+
+        function selectDay(day) {
+            selectedDay = day;
+            document.getElementById('selectedDayTitle').innerText = `مهام يوم ${day}`;
+            renderDays();
+            renderBoard();
+        }
+
+        // --- Task Management ---
+        function addTask() {
+            const input = document.getElementById('taskInput');
+            const text = input.value.trim();
+            if (!text) return;
+
+            if (!allTasks[selectedDay]) allTasks[selectedDay] = [];
+            
+            const newTask = {
+                id: Date.now().toString(), // String for drag ID
+                text: text,
+                status: 'todo' // Default status
+            };
+
+            allTasks[selectedDay].push(newTask);
+            saveData();
+            input.value = '';
+            renderBoard();
+        }
+
+        function deleteTask(id) {
+            allTasks[selectedDay] = allTasks[selectedDay].filter(t => t.id !== id);
+            saveData();
+            renderBoard();
+        }
+
+        // --- Drag & Drop Logic ---
+        function drag(ev) {
+            ev.dataTransfer.setData("text", ev.target.id);
+            ev.target.classList.add('dragging');
+        }
+
+        function allowDrop(ev) {
+            ev.preventDefault();
+            ev.currentTarget.classList.add('drag-over');
+        }
+
+        function leaveDrop(ev) {
+            ev.currentTarget.classList.remove('drag-over');
+        }
+
+        function drop(ev, newStatus) {
+            ev.preventDefault();
+            ev.currentTarget.classList.remove('drag-over');
+            const taskId = ev.dataTransfer.getData("text");
+            const taskElement = document.getElementById(taskId);
+            
+            // Update Data Model
+            const tasks = allTasks[selectedDay];
+            const taskIndex = tasks.findIndex(t => t.id === taskId);
+            
+            if (taskIndex > -1) {
+                tasks[taskIndex].status = newStatus;
+                saveData();
+                renderBoard(); // Re-render to sort correctly
+            }
+        }
+
+        // --- Rendering ---
+        function renderBoard() {
+            const tasks = allTasks[selectedDay] || [];
+            
+            const cols = {
+                todo: document.getElementById('col-todo'),
+                doing: document.getElementById('col-doing'),
+                done: document.getElementById('col-done')
+            };
+
+            const counts = {
+                todo: document.getElementById('count-todo'),
+                doing: document.getElementById('count-doing'),
+                done: document.getElementById('count-done')
+            };
+
+            // Clear columns
+            for (let key in cols) cols[key].innerHTML = '';
+
+            // Counters
+            let countMap = { todo: 0, doing: 0, done: 0 };
+
+            tasks.forEach(task => {
+                countMap[task.status]++;
+                
+                const div = document.createElement('div');
+                div.id = task.id;
+                div.draggable = true;
+                div.ondragstart = (event) => drag(event);
+                div.ondragend = (event) => event.target.classList.remove('dragging');
+                
+                div.className = 'bg-white dark:bg-slate-700 p-4 rounded-lg shadow-sm border border-slate-100 dark:border-slate-600 cursor-move hover:shadow-md transition flex justify-between items-start group';
+                
+                div.innerHTML = `
+                    <p class="text-slate-800 dark:text-slate-200 leading-relaxed font-medium">${task.text}</p>
+                    <button onclick="deleteTask('${task.id}')" class="text-slate-300 hover:text-red-400 opacity-0 group-hover:opacity-100 transition px-1">
+                        ✕
+                    </button>
+                `;
+                
+                cols[task.status].appendChild(div);
+            });
+
+            // Update counters
+            counts.todo.innerText = countMap.todo;
+            counts.doing.innerText = countMap.doing;
+            counts.done.innerText = countMap.done;
+        }
+
+        function saveData() {
+            localStorage.setItem('wp_kanban_tasks', JSON.stringify(allTasks));
+        }
+
+        // Run Init
+        init();
+
+        // Enter key shortcut
+        document.getElementById('taskInput').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') addTask();
+        });
+    </script>
+</body>
+</html>
